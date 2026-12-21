@@ -1,5 +1,5 @@
-const SCRIPT_URL = document.currentScript?.src || location.href;
-const ROOT = new URL('../../', SCRIPT_URL);
+// GitHub Pages hosts this project under /Ikirumi/ (not the domain root).
+const ROOT = new URL(location.pathname.startsWith('/Ikirumi/') ? '/Ikirumi/' : '/', location.origin);
 const url = p => new URL(p, ROOT).href;
 const MANIFEST = 'games/games.json';
 const STORE_KEY = 'ikirumi-game-customizations-v2';
