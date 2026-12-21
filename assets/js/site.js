@@ -1,120 +1,40 @@
 const ROOT = new URL('../../', document.currentScript.src);
 const url = (path) => new URL(path, ROOT).href;
 const MANIFEST = 'games/games.json';
+const STORE_KEY = 'ikirumi-game-customizations-v1';
 
+function readCustomizations(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||'{}')}catch{return {}}}
+function saveCustomizations(data){try{localStorage.setItem(STORE_KEY,JSON.stringify(data));return true}catch{return false}}
+function customFor(slug){return readCustomizations()[slug]||{}}
+function applyCustom(g){const c=customFor(g.slug);return {...g,...c,description:c.description??g.description??'',gallery:Array.isArray(c.gallery)?c.gallery:(g.gallery||[]),palette:Array.isArray(c.palette)&&c.palette.length===3?c.palette:(g.palette||['#6d3a91','#d6b66d','#171020'])}}
 async function loadGames(){
-  try {
-    const r = await fetch(url(MANIFEST));
-    if (!r.ok) return [];
-    const data = await r.json();
-    const entries = Array.isArray(data.games) ? data.games : [];
-    const games = await Promise.all(entries.map(async slug => {
-      try {
-        const res = await fetch(url('games/' + slug + '/game.json'));
-        if (!res.ok) return null;
-        const g = await res.json();
-        return {...g, slug, cover: g.cover ? url('games/' + slug + '/' + g.cover) : ''};
-      } catch { return null; }
-    }));
-    return games.filter(Boolean).sort((a,b) => dateValue(b.createdDate) - dateValue(a.createdDate));
-  } catch { return []; }
+  try{const r=await fetch(url(MANIFEST));if(!r.ok)return [];const data=await r.json();const entries=Array.isArray(data.games)?data.games:[];
+    const games=await Promise.all(entries.map(async slug=>{try{const res=await fetch(url('games/'+slug+'/game.json'));if(!res.ok)return null;const g=await res.json();return applyCustom({...g,slug,cover:g.cover?url('games/'+slug+'/'+g.cover):''})}catch{return null}}));
+    return games.filter(Boolean).sort((a,b)=>dateValue(b.createdDate)-dateValue(a.createdDate));
+  }catch{return []}
 }
-function dateValue(value){const d=new Date(value);return Number.isNaN(d.getTime())?0:d.getTime();}
-function coverMarkup(g, className='game-cover') {
-  return '<div class="' + className + '">' +
-    (g.cover ? '<img loading="lazy" decoding="async" src="' + escapeHtml(g.cover) + '" alt="' + escapeHtml(g.title || 'Game cover') + '">' : '<span class="image-hint">NO COVER IMAGE</span>') +
-    '</div>';
+function dateValue(value){const d=new Date(value);return Number.isNaN(d.getTime())?0:d.getTime()}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function formatDate(s){if(!s)return 'Date not set';const normalized=String(s).replace(/^([0-9]{1,2}),([a-z]+),([0-9]{4})$/i,'$1 $2 $3');const d=new Date(normalized);return Number.isNaN(d.getTime())?String(s):d.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})}
+function paletteStyle(g){const p=g.palette||['#6d3a91','#d6b66d','#171020'];return '--game-a:'+escapeHtml(p[0])+';--game-b:'+escapeHtml(p[1])+';--game-c:'+escapeHtml(p[2])}
+function coverMarkup(g,className='game-cover'){return '<div class="'+className+'">'+(g.cover?'<img loading="lazy" decoding="async" src="'+escapeHtml(g.cover)+'" alt="'+escapeHtml(g.title||'Game cover')+'">':'<span class="image-hint">NO COVER IMAGE</span>')+'</div>'}
+function card(g){return '<a class="game-card" style="'+paletteStyle(g)+'" href="'+url('game.html?game='+encodeURIComponent(g.slug))+'">'+coverMarkup(g)+'<div class="game-card-info"><h3>'+escapeHtml(g.title||g.slug)+'</h3><time>'+escapeHtml(formatDate(g.createdDate))+'</time></div></a>'}
+function openLightbox(src,alt){const box=document.getElementById('image-lightbox');if(!box)return;box.querySelector('img').src=src;box.querySelector('img').alt=alt||'Game screenshot';box.classList.add('open');box.setAttribute('aria-hidden','false')}
+function closeLightbox(){const box=document.getElementById('image-lightbox');if(box){box.classList.remove('open');box.setAttribute('aria-hidden','true')}}
+function initNavigation(){const nav=document.getElementById('site-nav');if(!nav)return;fetch(url('components/navbar.html')).then(r=>r.ok?r.text():'').then(html=>{if(!html)return;nav.innerHTML=html;const active=location.pathname.endsWith('games.html')||location.pathname.endsWith('game.html')?'games':'home';nav.querySelector('[data-nav="'+active+'"]')?.classList.add('active')}).catch(()=>{})}
+function init(){initNavigation();const hero=document.getElementById('hero-art');if(hero&&window.IKIRUMI_SETTINGS?.heroImage){hero.style.backgroundImage='url("'+url(window.IKIRUMI_SETTINGS.heroImage)+'")';hero.querySelector('.image-hint')?.remove()}
+ const banner=document.getElementById('business-banner');if(banner&&window.IKIRUMI_SETTINGS?.apiBanner){banner.style.backgroundImage='url("'+url(window.IKIRUMI_SETTINGS.apiBanner)+'")';banner.querySelector('.image-hint')?.remove()}
+ loadGames().then(games=>{const all=document.getElementById('all-games');if(all){const search=document.getElementById('game-search'),sort=document.getElementById('game-sort'),filters=document.getElementById('game-filters');let filter='all';const render=()=>{let visible=[...games];const term=(search?.value||'').trim().toLowerCase();if(term)visible=visible.filter(g=>(g.title||g.slug).toLowerCase().includes(term));if(filter==='recent')visible=visible.filter(g=>dateValue(g.createdDate)>=Date.now()-31536000000);if(sort?.value==='oldest')visible.sort((a,b)=>dateValue(a.createdDate)-dateValue(b.createdDate));else if(sort?.value==='az')visible.sort((a,b)=>(a.title||a.slug).localeCompare(b.title||b.slug));else visible.sort((a,b)=>dateValue(b.createdDate)-dateValue(a.createdDate));all.innerHTML=visible.length?visible.map(card).join(''):'<p class="empty-state">No games match that search.</p>'};search?.addEventListener('input',render);sort?.addEventListener('change',render);filters?.addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(!b)return;filter=b.dataset.filter;filters.querySelectorAll('.filter-tab').forEach(x=>x.classList.toggle('active',x===b));render()});render()}
+ const featured=document.getElementById('featured-games');if(featured){if(!games.length)featured.innerHTML='<p class="muted">Add your first game in the games folder to feature it here.</p>';else{let page=0;const pages=Math.ceil(games.length/3),dots=document.getElementById('carousel-dots');const render=()=>{const group=games.slice(page*3,page*3+3);featured.innerHTML=group.map(card).join('');featured.style.gridTemplateColumns='repeat('+group.length+',minmax(0,1fr))';featured.style.maxWidth=group.length<3?(group.length*360+(group.length-1)*22)+'px':'';featured.style.marginInline='auto';if(dots)dots.innerHTML=pages>1?Array.from({length:pages},(_,i)=>'<button aria-label="Show game group '+(i+1)+'" class="'+(i===page?'active':'')+'" data-page="'+i+'"></button>').join(''):''};render();dots?.addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b){page=Number(b.dataset.page);render()}});if(pages>1)setInterval(()=>{if(!document.hidden){page=(page+1)%pages;render()}},5000)}} 
+ const detail=document.getElementById('game-detail');if(detail){const slug=new URLSearchParams(location.search).get('game'),g=games.find(x=>x.slug===slug);if(!g){detail.innerHTML='<a class="back-link" href="games.html">← All games</a><h1 class="page-title">Game not found</h1>';return}renderDetail(detail,g)}
+ })}
+function renderDetail(detail,g){document.title='Ikirumi — '+g.title;const p=g.palette;detail.style.setProperty('--game-a',p[0]);detail.style.setProperty('--game-b',p[1]);detail.style.setProperty('--game-c',p[2]);detail.classList.add('game-themed');
+ const gallery=(g.gallery||[]).map((src,i)=>'<button class="gallery-item" type="button" data-image="'+i+'" aria-label="View screenshot '+(i+1)+'"><img src="'+escapeHtml(src)+'" alt="'+escapeHtml(g.title)+' screenshot '+(i+1)+'" loading="lazy"></button>').join('');
+ detail.innerHTML='<a class="back-link" href="games.html">← All games</a><section class="detail-top"><div class="detail-copy"><p class="eyebrow">GAME DETAILS</p><h1 class="page-title">'+escapeHtml(g.title)+'</h1><p class="detail-date">Created '+escapeHtml(formatDate(g.createdDate))+'</p><p class="detail-description">'+escapeHtml(g.description||'A game project made by Ikirumi.')+'</p></div>'+coverMarkup(g,'detail-cover')+'</section><section class="detail-panel"><h2>About this game</h2><p>'+escapeHtml(g.description||'Thanks for checking out this project.')+'</p></section><section class="screenshots-section"><div class="section-heading"><h2>In-game images</h2><span class="muted">'+(g.gallery||[]).length+' images</span></div><div class="screenshot-grid">'+gallery+'</div></section><section class="game-editor"><button class="editor-toggle" type="button" aria-expanded="false">Edit this game <span>＋</span></button><div class="editor-content" hidden><p class="muted">Changes are saved in this browser only. To publish them for everyone, copy the values into this game's games/'+escapeHtml(g.slug)+'/game.json file.</p><label>Description<textarea id="edit-description" rows="4">'+escapeHtml(g.description||'')+'</textarea></label><h3>Game colors</h3><p class="muted">Choose three colors. They blend from the site's base look into this game's own palette.</p><div class="color-editors">'+p.map((c,i)=>'<label>Color '+(i+1)+'<input type="color" id="edit-color-'+i+'" value="'+escapeHtml(c)+'"></label>').join('')+'</div><label>Add in-game images<input id="edit-images" type="file" accept="image/*" multiple></label><p class="muted small-note">You can also paste image URLs below, one per line. Uploaded images stay in this browser.</p><label>Image URLs<textarea id="edit-image-urls" rows="3" placeholder="https://…"></textarea></label><div class="editor-actions"><button type="button" class="save-game" id="save-game">Save changes</button><button type="button" class="reset-game" id="reset-game">Reset local edits</button></div><p class="editor-status" id="editor-status" role="status"></p></div></section><div class="image-lightbox" id="image-lightbox" aria-hidden="true"><button type="button" class="lightbox-close" aria-label="Close image">×</button><img alt=""></div>';
+ const editor=detail.querySelector('.editor-content');detail.querySelector('.editor-toggle').addEventListener('click',e=>{const open=editor.hidden;editor.hidden=!open;e.currentTarget.setAttribute('aria-expanded',String(open));e.currentTarget.querySelector('span').textContent=open?'−':'＋'});
+ detail.querySelector('.screenshot-grid').addEventListener('click',e=>{const b=e.target.closest('[data-image]');if(b)openLightbox(g.gallery[Number(b.dataset.image)],g.title+' screenshot')});
+ const lightbox=detail.querySelector('.image-lightbox');lightbox.addEventListener('click',e=>{if(e.target===lightbox||e.target.closest('.lightbox-close'))closeLightbox()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLightbox()},{once:true});
+ detail.querySelector('#save-game').addEventListener('click',async()=>{const status=detail.querySelector('#editor-status'),files=[...detail.querySelector('#edit-images').files];status.textContent='Preparing images…';try{const uploaded=await Promise.all(files.map(file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)})));const pasted=detail.querySelector('#edit-image-urls').value.split(/\n+/).map(x=>x.trim()).filter(x=>/^https?:\/\//i.test(x));const old=customFor(g.slug);const gallery=[...(old.gallery||g.gallery||[]),...uploaded,...pasted];const colors=[0,1,2].map(i=>detail.querySelector('#edit-color-'+i).value);const data=readCustomizations();data[g.slug]={...old,description:detail.querySelector('#edit-description').value,palette:colors,gallery};if(!saveCustomizations(data))throw new Error('Storage is full. Try fewer or smaller images.');status.textContent='Saved in this browser. Reload the page to see your changes.';g.description=data[g.slug].description;g.palette=colors;g.gallery=gallery;detail.querySelector('.detail-description').textContent=g.description;detail.querySelector('.detail-panel p').textContent=g.description;detail.style.setProperty('--game-a',colors[0]);detail.style.setProperty('--game-b',colors[1]);detail.style.setProperty('--game-c',colors[2]);}catch(err){status.textContent=err.message||'Could not save these images. Try smaller files.'}});
+ detail.querySelector('#reset-game').addEventListener('click',()=>{const data=readCustomizations();delete data[g.slug];saveCustomizations(data);location.reload()});
 }
-function card(g) {
-  return '<a class="game-card" href="' + url('game.html?game=' + encodeURIComponent(g.slug)) + '">' +
-    coverMarkup(g) +
-    '<div class="game-card-info"><h3>' + escapeHtml(g.title || g.slug) + '</h3><time>' + escapeHtml(formatDate(g.createdDate)) + '</time></div></a>';
-}
-function escapeHtml(s) {
-  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-function formatDate(s) {
-  if (!s) return 'Date not set';
-  const normalized = String(s).replace(/^([0-9]{1,2}),([a-z]+),([0-9]{4})$/i,'$1 $2 $3');
-  const d = new Date(normalized);
-  return Number.isNaN(d.getTime()) ? String(s) : d.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'});
-}
-async function init() {
-  const nav = document.getElementById('site-nav');
-  if (nav) {
-    try {
-      const r = await fetch(url('components/navbar.html'));
-      if (r.ok) {
-        nav.innerHTML = await r.text();
-        const active = location.pathname.endsWith('games.html') ? 'games' : location.pathname.endsWith('game.html') ? 'games' : 'home';
-        nav.querySelector('[data-nav="' + active + '"]')?.classList.add('active');
-      }
-    } catch {}
-  }
-  const hero = document.getElementById('hero-art');
-  if (hero && window.IKIRUMI_SETTINGS?.heroImage) {
-    hero.style.backgroundImage = 'url("' + url(window.IKIRUMI_SETTINGS.heroImage) + '")';
-    hero.querySelector('.image-hint')?.remove();
-  }
-  const banner = document.getElementById('business-banner');
-  if (banner && window.IKIRUMI_SETTINGS?.apiBanner) {
-    banner.style.backgroundImage = 'url("' + url(window.IKIRUMI_SETTINGS.apiBanner) + '")';
-    banner.querySelector('.image-hint')?.remove();
-  }
-  const games = await loadGames();
-  const all = document.getElementById('all-games');
-  if (all) {
-    const search = document.getElementById('game-search');
-    const sort = document.getElementById('game-sort');
-    const filters = document.getElementById('game-filters');
-    let filter = 'all';
-    const renderAll = () => {
-      let visible = [...games];
-      const term = (search?.value || '').trim().toLowerCase();
-      if (term) visible = visible.filter(g => (g.title || g.slug).toLowerCase().includes(term));
-      if (filter === 'recent') visible = visible.filter(g => dateValue(g.createdDate) >= Date.now() - 1000*60*60*24*365);
-      if (sort?.value === 'oldest') visible.sort((a,b)=>dateValue(a.createdDate)-dateValue(b.createdDate));
-      else if (sort?.value === 'az') visible.sort((a,b)=>(a.title||a.slug).localeCompare(b.title||b.slug));
-      else visible.sort((a,b)=>dateValue(b.createdDate)-dateValue(a.createdDate));
-      all.innerHTML = visible.length ? visible.map(card).join('') : '<p class="empty-state">No games match that search. Try another name or filter.</p>';
-    };
-    search?.addEventListener('input',renderAll);
-    sort?.addEventListener('change',renderAll);
-    filters?.addEventListener('click',e=>{const b=e.target.closest('[data-filter]');if(!b)return;filter=b.dataset.filter;filters.querySelectorAll('.filter-tab').forEach(x=>x.classList.toggle('active',x===b));renderAll();});
-    renderAll();
-  }
-  const featured = document.getElementById('featured-games');
-  if (featured) {
-    if (!games.length) featured.innerHTML = '<p class="muted">Add your first game in the games folder to feature it here.</p>';
-    else {
-      let page = 0;
-      const pages = Math.ceil(games.length / 3);
-      const dots = document.getElementById('carousel-dots');
-      const render = () => {
-        const group = games.slice(page * 3, page * 3 + 3);
-        featured.innerHTML = group.map(card).join('');
-        featured.style.gridTemplateColumns = 'repeat(' + group.length + ',minmax(0,1fr))';
-        featured.style.maxWidth = group.length < 3 ? (group.length * 360 + (group.length - 1) * 22) + 'px' : '';
-        featured.style.marginInline = 'auto';
-        if (dots) dots.innerHTML = pages > 1 ? Array.from({length:pages},(_,i) => '<button aria-label="Show game group ' + (i+1) + '" class="' + (i===page?'active':'') + '" data-page="' + i + '"></button>').join('') : '';
-      };
-      render();
-      dots?.addEventListener('click', e => {const b=e.target.closest('button[data-page]');if(b){page=Number(b.dataset.page);render();}});
-      if (pages > 1) {
-        let timer = setInterval(() => {page=(page+1)%pages;render();},5000);
-        document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInterval(timer);}else{clearInterval(timer);timer=setInterval(()=>{page=(page+1)%pages;render();},5000);}});
-      }
-    }
-  }
-  const detail = document.getElementById('game-detail');
-  if (detail) {
-    const slug = new URLSearchParams(location.search).get('game');
-    const g = games.find(x => x.slug === slug);
-    if (!g) detail.innerHTML = '<a class="back-link" href="games.html">← All games</a><h1 class="page-title">Game not found</h1><p class="muted">This game may not have been added yet.</p>';
-    else {
-      document.title = 'Ikirumi — ' + g.title;
-      detail.innerHTML = '<a class="back-link" href="games.html">← All games</a><section class="detail-top"><div class="detail-copy"><p class="eyebrow">GAME DETAILS</p><h1 class="page-title">' + escapeHtml(g.title) + '</h1><p class="detail-date">Created ' + escapeHtml(formatDate(g.createdDate)) + '</p><p class="detail-description">' + escapeHtml(g.description || 'A game project made by Ikirumi. More details will be added as the project grows.') + '</p></div>' + coverMarkup(g,'detail-cover') + '</section><section class="detail-panel"><h2>About this game</h2><p>' + escapeHtml(g.description || 'Thanks for checking out this project. Check back for updates and more information.') + '</p></section>';
-    }
-  }
-}
-window.addEventListener('DOMContentLoaded', init);
+window.addEventListener('DOMContentLoaded',init);
