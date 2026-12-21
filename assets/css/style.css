@@ -64,3 +64,13 @@ main{animation:page-in .55s var(--ease) both}@keyframes page-in{from{opacity:0;t
 .game-themed .side-image-thumb{border-width:2px}
 .game-themed button:focus-visible,.game-themed a:focus-visible{outline:3px solid var(--game-b);outline-offset:4px}
 @media(max-width:520px){.theme-swatches{grid-template-columns:1fr}.theme-swatch{grid-template-columns:42px 1fr}.swatch-chip{width:42px;height:42px}}
+
+
+/* Game palettes belong to the opened game's information panels, not the site shell or cards. */
+.game-card{--game-a:#6d3a91!important;--game-b:#d6b66d!important;--game-c:#171020!important;border-color:rgba(214,182,109,.15)!important;background:linear-gradient(145deg,#171020,#0e0b13)!important;box-shadow:none!important}
+.game-card:hover{border-color:rgba(214,182,109,.65)!important;box-shadow:0 18px 44px rgba(69,32,100,.35),0 0 0 1px rgba(214,182,109,.12)!important}
+.game-card .game-cover{background:radial-gradient(circle at 50% 40%,#492765,#171020 70%)!important}
+.game-themed:before{display:none!important}
+.game-themed{background:transparent!important}
+.game-themed .detail-top{border-color:color-mix(in srgb,var(--game-a),transparent 24%);background:linear-gradient(135deg,color-mix(in srgb,var(--game-a),#100c15 78%),color-mix(in srgb,var(--game-c),#100c15 28%))}
+.game-themed .detail-panel,.game-themed .game-editor{border-color:color-mix(in srgb,var(--game-a),transparent 38%);background:linear-gradient(145deg,color-mix(in srgb,var(--game-a),#171020 78%),var(--game-c))}
