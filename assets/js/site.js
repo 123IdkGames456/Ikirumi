@@ -26,19 +26,9 @@ async function loadGames(){
 function coverMarkup(g,cls='game-cover'){return '<div class="'+cls+'">'+(g.cover?'<img loading="lazy" decoding="async" src="'+esc(g.cover)+'" alt="'+esc(g.title||'Game cover')+'">':'<span class="image-hint">NO COVER IMAGE</span>')+'</div>'}
 function card(g){return '<a class="game-card" style="'+paletteVars(g)+'" href="'+url('game.html?game='+encodeURIComponent(g.slug))+'">'+coverMarkup(g)+'<div class="game-card-info"><h3>'+esc(g.title||g.slug)+'</h3><time>'+esc(formatDate(g.createdDate))+'</time></div></a>'}
 function initNavigation(){const nav=document.getElementById('site-nav');if(!nav)return;fetch(url('components/navbar.html')).then(r=>r.ok?r.text():'').then(t=>{if(t){nav.innerHTML=t;const active=/games?\.html$/.test(location.pathname)?'games':'home';nav.querySelector('[data-nav="'+active+'"]')?.classList.add('active')}}).catch(console.warn)}
-async function discoverSideImages(slug){
- const folders=['side-images','side images'];
- for(const folder of folders){
-  try{
-   const api='https://api.github.com/repos/123IdkGames456/Ikirumi/contents/games/'+encodeURIComponent(slug)+'/'+encodeURIComponent(folder);
-   const r=await fetch(api,{headers:{Accept:'application/vnd.github+json'}});
-   if(!r.ok)continue;const files=await r.json();
-   if(!Array.isArray(files))continue;
-   const images=files.filter(f=>f.type==='file'&&IMAGE_EXT.test(f.name||'')).sort((a,b)=>a.name.localeCompare(b.name)).map(f=>f.download_url).filter(Boolean);
-   if(images.length)return images;
-  }catch(err){console.warn('Side image folder lookup failed:',err)}
- }
- return [];
+function getLocalSideImages(g){
+ const files=Array.isArray(g.sideImages)?g.sideImages:[];
+ return files.filter(name=>typeof name==='string'&&name.trim()).map(name=>url('games/'+encodeURIComponent(g.slug)+'/side-images/'+name.split('/').map(encodeURIComponent).join('/')));
 }
 function showImage(src,alt){const lb=document.getElementById('image-lightbox');if(!lb)return;lb.querySelector('img').src=src;lb.querySelector('img').alt=alt||'Game image';lb.classList.add('open');lb.setAttribute('aria-hidden','false')}
 function closeImage(){const lb=document.getElementById('image-lightbox');if(lb){lb.classList.remove('open');lb.setAttribute('aria-hidden','true')}}
@@ -47,7 +37,7 @@ function renderDetail(root,g){
  root.innerHTML='<a class="back-link" href="games.html">← All games</a><section class="detail-top"><div class="detail-copy"><p class="eyebrow">GAME DETAILS</p><h1 class="page-title">'+esc(g.title)+'</h1><p class="detail-date">Created '+esc(formatDate(g.createdDate))+'</p><p class="detail-description">'+esc(g.description||'')+'</p></div>'+coverMarkup(g,'detail-cover')+'</section><section class="detail-panel" '+(g.description?'':'hidden')+'><h2>About this game</h2><p>'+esc(g.description)+'</p></section><section class="side-images-section" id="side-images-section" hidden><div class="section-heading"><h2>Game screenshots</h2><span class="muted" id="side-image-count"></span></div><div class="side-image-strip" id="side-image-strip"></div></section><section class="game-editor"><div class="theme-heading"><div><p class="eyebrow">GAME THEME</p><h2>Colour palette</h2></div><span class="theme-source">GitHub settings</span></div><p class="muted">These colours are loaded from <code>games/'+esc(g.slug)+'/game.json</code>. Change the three values in its <code>palette</code> array to update the live theme.</p><div class="theme-swatches">getPalette(g).map((c,i)=>'<div class="theme-swatch"><span class="swatch-chip" style="background:'+esc(c)+'"></span><span>Colour '+(i+1)+'</span><code>'+esc(c)+'</code></div>').join('')</div></section><div class="image-lightbox" id="image-lightbox" aria-hidden="true"><button type="button" class="lightbox-close" aria-label="Close image">×</button><img alt=""></div>';
 
  const lb=root.querySelector('.image-lightbox');lb.addEventListener('click',e=>{if(e.target===lb||e.target.closest('.lightbox-close'))closeImage()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeImage()});
- discoverSideImages(g.slug).then(images=>{if(!images.length)return;const section=root.querySelector('#side-images-section'),strip=root.querySelector('#side-image-strip');strip.innerHTML=images.map((src,i)=>'<button class="side-image-thumb" type="button" data-index="'+i+'" aria-label="Open screenshot '+(i+1)+'"><img src="'+esc(src)+'" loading="lazy" alt="'+esc(g.title)+' screenshot '+(i+1)+'"></button>').join('');section.hidden=false;root.querySelector('#side-image-count').textContent=images.length+' images';strip.addEventListener('click',e=>{const b=e.target.closest('[data-index]');if(b)showImage(images[Number(b.dataset.index)],g.title+' screenshot')})});
+ const images=getLocalSideImages(g);if(images.length){const section=root.querySelector('#side-images-section'),strip=root.querySelector('#side-image-strip');strip.innerHTML=images.map((src,i)=>'<button class="side-image-thumb" type="button" data-index="'+i+'" aria-label="Open screenshot '+(i+1)+'"><img src="'+esc(src)+'" loading="lazy" alt="'+esc(g.title)+' screenshot '+(i+1)+'"></button>').join('');section.hidden=false;root.querySelector('#side-image-count').textContent=images.length+' images';strip.addEventListener('click',e=>{const b=e.target.closest('[data-index]');if(b)showImage(images[Number(b.dataset.index)],g.title+' screenshot')})}
 }
 async function init(){
  initNavigation();
